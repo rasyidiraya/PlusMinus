@@ -62,7 +62,7 @@ function RootLayoutNav() {
 
   // Step 2: Hide the native splash screen immediately because we are showing our custom SplashAnimation
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
+    SplashScreen.hideAsync().catch(() => { });
   }, []);
 
   // Step 3: Handle auth redirects (only after splash is done)
@@ -70,18 +70,26 @@ function RootLayoutNav() {
     if (!splashDone || !appReady) return;
 
     const inAuthGroup = segments[0] === '(auth)';
+    const inTabsGroup = segments[0] === '(tabs)';
+    const isWelcome = (segments.length as number) === 0;
 
-    if (!user && !inAuthGroup) {
-      router.replace('/(auth)/login');
-    } else if (user && inAuthGroup) {
-      router.replace('/(tabs)');
+    if (!user) {
+      // Tidak login: kalau masih di tabs → paksa ke login
+      if (inTabsGroup || (!inAuthGroup && !isWelcome)) {
+        router.replace('/(auth)/login');
+      }
+    } else {
+      // Sudah login: kalau di auth/welcome → paksa ke tabs
+      if (inAuthGroup || isWelcome) {
+        router.replace('/(tabs)');
+      }
     }
   }, [user, splashDone, appReady, segments]);
 
   // ─── Show Splash Animation ─────────────────────────────
   if (!splashDone) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0F172A' }}>
+      <View style={{ flex: 1, backgroundColor: '#040B0B' }}>
         <SplashAnimation
           onAnimationFinish={() => setSplashDone(true)}
         />
@@ -100,6 +108,9 @@ function RootLayoutNav() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false }}>
+        {/* Welcome Screen */}
+        <Stack.Screen name="index" />
+
         {/* Auth screens (Login & Register) */}
         <Stack.Screen name="(auth)" />
 
@@ -115,7 +126,8 @@ function RootLayoutNav() {
           }}
         />
       </Stack>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style="light" />
     </>
   );
 }
+

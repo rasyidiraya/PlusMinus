@@ -5,8 +5,8 @@
  * Support login manual (email/password) & Google Sign-In.
  */
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { authAPI, TokenStorage, profileAPI } from '@/services/api';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import api, { authAPI, TokenStorage, profileAPI } from '@/services/api';
 
 // ─── Types ───────────────────────────────────────────────────────
 type User = {
@@ -34,28 +34,63 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Ref agar interceptor bisa akses logout terbaru tanpa re-register
+  const logoutRef = useRef<() => Promise<void>>(async () => {});
+
+  /** Logout — hapus token & reset state */
+  const logout = async () => {
+    await TokenStorage.remove();
+    setUser(null);
+  };
+
+  // Simpan referensi logout ke ref agar bisa dipakai di interceptor
+  useEffect(() => {
+    logoutRef.current = logout;
+  });
+
+  // ─── Axios interceptor: auto-logout jika backend kembalikan 401 ───
+  useEffect(() => {
+    const interceptorId = api.interceptors.response.use(
+      (response) => response,
+      async (error) => {
+        if (error?.response?.status === 401) {
+          // Token expired / invalid — paksa logout
+          await logoutRef.current();
+        }
+        return Promise.reject(error);
+      }
+    );
+    // Cleanup interceptor saat unmount
+    return () => api.interceptors.response.eject(interceptorId);
+  }, []);
 
   // Cek token tersimpan saat app dibuka
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash.includes('access_token=')) {
+      sessionStorage.setItem('google_hash', window.location.hash);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+
     const loadToken = async () => {
       try {
         const token = await TokenStorage.get();
         if (token) {
-          // Set token dulu agar interceptor bisa jalan
           setUser({ token });
-          
-          // Ambil data profile terbaru (nama, email, avatar)
           try {
             const res = await profileAPI.get();
-            setUser({ 
-              token, 
-              name: res.data.name, 
-              email: res.data.email, 
-              avatar: res.data.avatar 
+            setUser({
+              token,
+              name: res.data.name,
+              email: res.data.email,
+              avatar: res.data.avatar,
             });
-          } catch (profileErr) {
+          } catch (profileErr: any) {
+            // Token invalid / expired → hapus token, paksa login ulang
+            if (profileErr?.response?.status === 401) {
+              await TokenStorage.remove();
+              setUser(null);
+            }
             console.error('Gagal fetch profile saat startup:', profileErr);
-            // Jika token invalid (401), TokenStorage akan di-handle interceptor atau manual
           }
         }
       } catch (error) {
@@ -92,12 +127,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: userData?.email,
       avatar: userData?.avatar,
     });
-  };
-
-  /** Logout */
-  const logout = async () => {
-    await TokenStorage.remove();
-    setUser(null);
   };
 
   return (

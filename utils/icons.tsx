@@ -30,6 +30,50 @@ import {
  *   PLUS:  Gaji, Bonus, Freelance, Investasi, Lainnya
  *   MINUS: Makanan, Transportasi, Belanja, Tagihan, Hiburan, Kesehatan, Pendidikan, Lainnya
  */
+
+/** Warna unik per kategori — konsisten di semua halaman */
+const CATEGORY_COLOR_MAP: Record<string, string> = {
+  // MINUS
+  makanan: '#EF5350',
+  transportasi: '#FF9800',
+  belanja: '#AB47BC',
+  tagihan: '#29B6F6',
+  hiburan: '#66BB6A',
+  kesehatan: '#EC407A',
+  pendidikan: '#FFA726',
+  // PLUS
+  gaji: '#26A69A',
+  bonus: '#7E57C2',
+  freelance: '#42A5F5',
+  investasi: '#26C6DA',
+};
+
+const FALLBACK_COLORS = ['#EF5350', '#FF9800', '#AB47BC', '#29B6F6', '#66BB6A', '#EC407A', '#FFA726'];
+
+/**
+ * Mendapatkan warna unik untuk kategori.
+ * Warna konsisten di semua halaman (dashboard, riwayat, statistik).
+ */
+export const getCategoryColor = (name: string | undefined, index?: number): string => {
+  const n = name?.toLowerCase() || '';
+  
+  // Cek exact match dulu
+  for (const [key, color] of Object.entries(CATEGORY_COLOR_MAP)) {
+    if (n.includes(key)) return color;
+  }
+  
+  // Fallback: gunakan index-based color
+  if (index !== undefined) {
+    return FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+  }
+  
+  // Hash-based fallback untuk konsistensi
+  let hash = 0;
+  for (let i = 0; i < n.length; i++) {
+    hash = n.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+};
 export const getCategoryIcon = (name: string | undefined, color: string, size: number = 22) => {
   const props = { size, color, weight: 'duotone' as const };
   const n = name?.toLowerCase() || '';

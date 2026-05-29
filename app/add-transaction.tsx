@@ -1,6 +1,6 @@
 /**
- * app/add-transaction.tsx — Tambah Data (Modern & Konsisten)
- * ──────────────────────────────────────────────────────────────
+ * app/add-transaction.tsx — Tambah Data (Premium Design)
+ * ──────────────────────────────────────────────────────────
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,7 +30,7 @@ import { transactionAPI, categoryAPI } from '@/services/api';
 import { formatCurrency, formatDate } from '@/constants/theme';
 import { useCustomAlert } from '@/contexts/alert-context';
 import { useTheme } from '@/contexts/theme-context';
-import { getCategoryIcon } from '@/utils/icons';
+import { getCategoryIcon, getCategoryColor } from '@/utils/icons';
 
 type CategoryItem = {
   id: number;
@@ -56,6 +56,7 @@ export default function AddTransactionScreen() {
   const isPlus = type === 'plus';
   const activeColor = isPlus ? colors.plus : colors.minus;
   const activeBg = isPlus ? colors.plusBg : colors.minusBg;
+  const activeGlow = isPlus ? colors.plusGlow : colors.minusGlow;
 
   // Success animation
   const [showSuccess, setShowSuccess] = useState(false);
@@ -130,53 +131,51 @@ export default function AddTransactionScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.innerContent}>
         {/* ─── Top Bar ─── */}
         <View style={styles.topBar}>
           <TouchableOpacity onPress={() => router.back()} style={[styles.topBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <X size={22} color={colors.textPrimary} weight="bold" />
+            <X size={20} color={colors.textPrimary} weight="bold" />
           </TouchableOpacity>
           <Text style={[styles.topTitle, { color: colors.textPrimary }]}>Tambah Data</Text>
           <View style={{ width: 44 }} />
         </View>
 
         {/* ─── Type Toggle ─── */}
-        <View style={styles.toggleRow}>
+        <View style={[styles.toggleContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <TouchableOpacity
-            style={[
-              styles.toggleBtn, 
-              { backgroundColor: colors.surface, borderColor: colors.border },
-              isPlus && { backgroundColor: colors.plusBg, borderColor: colors.plus }
-            ]}
+            style={[styles.toggleBtn, isPlus && { backgroundColor: activeBg }]}
             onPress={() => setType('plus')}
+            activeOpacity={0.7}
           >
-            <ArrowDownLeft size={20} color={isPlus ? colors.plus : colors.textMuted} weight={isPlus ? 'fill' : 'regular'} />
-            <Text style={[styles.toggleText, { color: colors.textMuted }, isPlus && { color: colors.plus }]}>Pemasukan</Text>
+            <ArrowDownLeft size={18} color={isPlus ? colors.plus : colors.textMuted} weight={isPlus ? 'bold' : 'regular'} />
+            <Text style={[styles.toggleText, { color: isPlus ? colors.plus : colors.textMuted }]}>Pemasukan</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[
-              styles.toggleBtn, 
-              { backgroundColor: colors.surface, borderColor: colors.border },
-              !isPlus && { backgroundColor: colors.minusBg, borderColor: colors.minus }
-            ]}
+            style={[styles.toggleBtn, !isPlus && { backgroundColor: activeBg }]}
             onPress={() => setType('minus')}
+            activeOpacity={0.7}
           >
-            <ArrowUpRight size={20} color={!isPlus ? colors.minus : colors.textMuted} weight={!isPlus ? 'fill' : 'regular'} />
-            <Text style={[styles.toggleText, { color: colors.textMuted }, !isPlus && { color: colors.minus }]}>Pengeluaran</Text>
+            <ArrowUpRight size={18} color={!isPlus ? colors.minus : colors.textMuted} weight={!isPlus ? 'bold' : 'regular'} />
+            <Text style={[styles.toggleText, { color: !isPlus ? colors.minus : colors.textMuted }]}>Pengeluaran</Text>
           </TouchableOpacity>
         </View>
 
         {/* ─── Amount Input ─── */}
-        <View style={[styles.amountCard, { backgroundColor: colors.surface, borderColor: activeColor }]}>
-          <Text style={[styles.amountPrefix, { color: activeColor }]}>Rp</Text>
-          <TextInput
-            style={[styles.amountInput, { color: activeColor }]}
-            placeholder="0"
-            placeholderTextColor={colors.textMuted}
-            value={amount}
-            onChangeText={handleAmountChange}
-            keyboardType="numeric"
-            autoFocus
-          />
+        <View style={[styles.amountCard, { backgroundColor: colors.surface, borderColor: activeColor + '40' }]}>
+          <Text style={[styles.amountLabel, { color: colors.textMuted }]}>Nominal</Text>
+          <View style={styles.amountRow}>
+            <Text style={[styles.amountPrefix, { color: activeColor }]}>Rp</Text>
+            <TextInput
+              style={[styles.amountInput, { color: activeColor }]}
+              placeholder="0"
+              placeholderTextColor={colors.textMuted}
+              value={amount}
+              onChangeText={handleAmountChange}
+              keyboardType="numeric"
+              autoFocus
+            />
+          </View>
         </View>
 
         {/* ─── Category Picker ─── */}
@@ -186,26 +185,28 @@ export default function AddTransactionScreen() {
             <ActivityIndicator color={colors.primary} style={{ paddingVertical: 20 }} />
           ) : (
             <View style={styles.categoryGrid}>
-              {categories.map((cat) => {
+              {categories.map((cat, idx) => {
                 const isSelected = selectedCategory?.id === cat.id;
+                const catColor = getCategoryColor(cat.name, idx);
                 return (
                   <TouchableOpacity
                     key={cat.id}
                     style={[
                       styles.categoryItem,
                       { backgroundColor: colors.background, borderColor: colors.border },
-                      isSelected && { backgroundColor: activeBg, borderColor: activeColor },
+                      isSelected && { backgroundColor: catColor + '20', borderColor: catColor },
                     ]}
                     onPress={() => setSelectedCategory(isSelected ? null : cat)}
+                    activeOpacity={0.7}
                   >
-                    <View style={styles.catIconWrapper}>
-                      {getCategoryIcon(cat.name, isSelected ? activeColor : colors.textPrimary, 20)}
+                    <View style={[styles.catIconWrapper, { backgroundColor: catColor }]}>
+                      {getCategoryIcon(cat.name, '#FFF', 16)}
                     </View>
                     <Text
                       style={[
                         styles.categoryName,
                         { color: colors.textPrimary },
-                        isSelected && { color: activeColor, fontWeight: '700' },
+                        isSelected && { color: catColor, fontWeight: '700' },
                       ]}
                       numberOfLines={1}
                     >
@@ -220,8 +221,8 @@ export default function AddTransactionScreen() {
 
         {/* ─── Note ─── */}
         <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.inputIconBg}>
-            <Notepad size={18} color={colors.textMuted} weight="duotone" />
+          <View style={[styles.inputIconBg, { backgroundColor: colors.primaryGlow }]}>
+            <Notepad size={16} color={colors.textMuted} weight="duotone" />
           </View>
           <TextInput
             style={[styles.input, { color: colors.textPrimary }]}
@@ -235,8 +236,8 @@ export default function AddTransactionScreen() {
 
         {/* ─── Date ─── */}
         <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.inputIconBg}>
-            <CalendarBlank size={18} color={colors.textMuted} weight="duotone" />
+          <View style={[styles.inputIconBg, { backgroundColor: colors.primaryGlow }]}>
+            <CalendarBlank size={16} color={colors.textMuted} weight="duotone" />
           </View>
           <Text style={[styles.dateText, { color: colors.textPrimary }]}>{formatDate(today)}</Text>
         </View>
@@ -254,20 +255,21 @@ export default function AddTransactionScreen() {
         >
           {showSuccess ? (
             <Animated.View style={{ transform: [{ scale: successScale }], opacity: successOpacity, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <CheckCircle size={24} color={colors.white} weight="fill" />
+              <CheckCircle size={22} color={colors.white} weight="fill" />
               <Text style={styles.submitText}>Berhasil!</Text>
             </Animated.View>
           ) : loading ? (
             <ActivityIndicator color={colors.white} />
           ) : (
-            <>
-              <CheckCircle size={22} color={colors.white} weight="fill" />
+            <View style={styles.submitContent}>
+              <CheckCircle size={20} color={colors.white} weight="fill" />
               <Text style={styles.submitText}>
                 Simpan {isPlus ? 'Pemasukan' : 'Pengeluaran'}
               </Text>
-            </>
+            </View>
           )}
         </TouchableOpacity>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -275,26 +277,65 @@ export default function AddTransactionScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { flexGrow: 1, padding: 20 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 24 },
-  topBtn: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  scrollContent: { flexGrow: 1, alignItems: 'center' },
+  innerContent: { width: '100%', maxWidth: 480, padding: 20, ...(Platform.OS === 'web' ? { alignSelf: 'center' } : {}) },
+  
+  // Top Bar
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: Platform.OS === 'web' ? 20 : 44, marginBottom: 24 },
+  topBtn: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   topTitle: { fontSize: 17, fontWeight: '700' },
-  toggleRow: { flexDirection: 'row', gap: 12, marginBottom: 24 },
-  toggleBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5 },
+
+  // Toggle
+  toggleContainer: { 
+    flexDirection: 'row', borderRadius: 16, padding: 4, borderWidth: 1, marginBottom: 20, gap: 4 
+  },
+  toggleBtn: { 
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', 
+    gap: 8, paddingVertical: 12, borderRadius: 13 
+  },
   toggleText: { fontSize: 14, fontWeight: '600' },
-  amountCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 20, paddingVertical: 24, paddingHorizontal: 20, borderWidth: 1.5, marginBottom: 20 },
+
+  // Amount
+  amountCard: { 
+    borderRadius: 22, paddingVertical: 20, paddingHorizontal: 22, borderWidth: 1.5, marginBottom: 20,
+  },
+  amountLabel: { fontSize: 12, fontWeight: '600', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
+  amountRow: { flexDirection: 'row', alignItems: 'center' },
   amountPrefix: { fontSize: 26, fontWeight: '700', marginRight: 8 },
-  amountInput: { fontSize: 40, fontWeight: '800', minWidth: 60, textAlign: 'center' },
-  sectionCard: { borderRadius: 18, padding: 16, borderWidth: 1, marginBottom: 16 },
-  sectionLabel: { fontSize: 14, fontWeight: '600', marginBottom: 14 },
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  categoryItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
-  catIconWrapper: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
-  categoryName: { fontSize: 13 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 1, marginBottom: 12, paddingHorizontal: 14, minHeight: 52 },
-  inputIconBg: { marginRight: 10 },
+  amountInput: { fontSize: 38, fontWeight: '800', flex: 1 },
+
+  // Section Card
+  sectionCard: { borderRadius: 20, padding: 16, borderWidth: 1, marginBottom: 14 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', marginBottom: 14 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryItem: { 
+    flexDirection: 'row', alignItems: 'center', gap: 8, 
+    paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1 
+  },
+  catIconWrapper: { 
+    width: 28, height: 28, borderRadius: 8, 
+    alignItems: 'center', justifyContent: 'center' 
+  },
+  categoryName: { fontSize: 13, fontWeight: '500' },
+
+  // Input Rows
+  inputRow: { 
+    flexDirection: 'row', alignItems: 'center', borderRadius: 16, borderWidth: 1, 
+    marginBottom: 12, paddingHorizontal: 14, minHeight: 52 
+  },
+  inputIconBg: { 
+    width: 32, height: 32, borderRadius: 10, 
+    alignItems: 'center', justifyContent: 'center', marginRight: 12 
+  },
   input: { flex: 1, fontSize: 14, paddingVertical: 12 },
-  dateText: { fontSize: 14 },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, height: 56, marginTop: 16 },
+  dateText: { fontSize: 14, fontWeight: '500' },
+
+  // Submit
+  submitBtn: { 
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, 
+    borderRadius: 28, height: 56, marginTop: 12,
+    shadowColor: '#00D1D1', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.2, shadowRadius: 12, elevation: 5 
+  },
+  submitContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

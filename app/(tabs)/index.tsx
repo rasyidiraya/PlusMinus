@@ -1,15 +1,9 @@
 /**
- * app/(tabs)/index.tsx — DASHBOARD (Premium UX)
- * ───────────────────────────────────────────────
- * Features:
- *  • Skeleton Loader (shimmer) instead of spinner
- *  • Number Ticker on saldo
- *  • FAB rotation animation (+ → ×)
- *  • Scale animation on card press
- *  • Haptic feedback on interactions
+ * app/(tabs)/index.tsx — DASHBOARD (Premium Fintech Design)
+ * ──────────────────────────────────────────────────────────
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -18,127 +12,48 @@ import {
   RefreshControl,
   StatusBar,
   ScrollView,
-  Animated,
-  Pressable,
+  Dimensions,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/contexts/auth-context';
 import { dashboardAPI } from '@/services/api';
-import { formatCurrency } from '@/constants/theme';
+import { formatCurrency, formatDate } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import TransactionItem from '@/components/transaction-item';
 import { DashboardSkeleton } from '@/components/skeleton';
 import NumberTicker from '@/components/number-ticker';
-import { getCategoryIcon } from '@/utils/icons';
-import { 
-  Plus,
-  Moon, Sun, Wallet, 
-  ArrowDownLeft, ArrowUpRight, SignOut 
+import { getCategoryIcon, getCategoryColor } from '@/utils/icons';
+import { FadeSlide, ScaleIn, PressableCard } from '@/components/animations';
+import {
+  UserCircle,
+  Plus, ClockCounterClockwise, ChartPieSlice,
+  TrendUp, TrendDown,
+  Eye, EyeSlash,
 } from 'phosphor-react-native';
-import { SvgXml } from 'react-native-svg';
-import AppLogo from '@/components/app-logo';
 import { Image } from 'expo-image';
+import { LineChart } from 'react-native-gifted-charts';
 import FloatingMascot from '@/components/floating-mascot';
 
-// ─── Animated Wrapper: Fade + Slide ─────────────────────
-function FadeSlide({ delay = 0, from = 'bottom', children, style }: any) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translate = useRef(new Animated.Value(from === 'left' ? -30 : from === 'right' ? 30 : 25)).current;
+const { width: SCREEN_W } = Dimensions.get('window');
+const CONTENT_MAX_W = Math.min(SCREEN_W, 500);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 500, useNativeDriver: true }),
-        Animated.spring(translate, { toValue: 0, friction: 8, tension: 40, useNativeDriver: true }),
-      ]).start();
-    }, delay);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const translateProp = from === 'left' || from === 'right' ? { translateX: translate } : { translateY: translate };
-
-  return (
-    <Animated.View style={[style, { opacity, transform: [translateProp] }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
-// ─── Animated Wrapper: Scale In ─────────────────────────
-function ScaleIn({ delay = 0, children, style }: any) {
-  const scale = useRef(new Animated.Value(0.85)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.spring(scale, { toValue: 1, friction: 6, tension: 50, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 1, duration: 400, useNativeDriver: true }),
-      ]).start();
-    }, delay);
-    return () => clearTimeout(timer);
-  }, []);
-
-  return (
-    <Animated.View style={[style, { opacity, transform: [{ scale }] }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
-// ─── Pressable Card with Scale Feedback ─────────────────
-function PressableCard({ children, style, onPress }: any) {
-  const scale = useRef(new Animated.Value(1)).current;
-
-  const handlePressIn = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Animated.spring(scale, { toValue: 0.97, friction: 8, tension: 100, useNativeDriver: true }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scale, { toValue: 1, friction: 5, tension: 40, useNativeDriver: true }).start();
-  };
-
-  return (
-    <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>
-        {children}
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════
-// DASHBOARD SCREEN
-// ═══════════════════════════════════════════════════════════
 export default function Dashboard() {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { colors, isDark, toggleTheme } = useTheme();
-  
+  const { colors, isDark } = useTheme();
+
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  // FAB rotation animation
-  const fabRotation = useRef(new Animated.Value(0)).current;
-  const fabRotateDeg = fabRotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '135deg'],
-  });
+  const [balanceHidden, setBalanceHidden] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
       const res = await dashboardAPI.get();
       setData(res.data);
     } catch (error: any) {
-      if (error.response?.status === 401) {
-        logout(); // Auto logout jika token invalid/expired
-      } else {
-        console.error('Fetch error:', error);
-      }
+      if (error.response?.status === 401) logout();
+      else console.error('Fetch error:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -147,280 +62,376 @@ export default function Dashboard() {
 
   useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchData();
-  };
+  const handleRefresh = () => { setRefreshing(true); fetchData(); };
 
-  const handleFabPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // Rotate + to ×
-    Animated.spring(fabRotation, { toValue: 1, friction: 6, tension: 80, useNativeDriver: true }).start();
-    setTimeout(() => {
-      router.push('/add-transaction');
-      // Reset rotation after navigation
-      setTimeout(() => {
-        fabRotation.setValue(0);
-      }, 300);
-    }, 150);
-  };
+  // Derive chart data from real history (last 7 days spending)
+  const lineData = React.useMemo(() => {
+    const history = data?.history || [];
+    const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const now = new Date();
+    const result = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const dayEnd = new Date(dayStart);
+      dayEnd.setDate(dayEnd.getDate() + 1);
+      const total = history
+        .filter((t: any) => {
+          const td = new Date(t.date);
+          return td >= dayStart && td < dayEnd && t.type === 'minus';
+        })
+        .reduce((s: number, t: any) => s + parseFloat(String(t.amount)), 0);
+      result.push({ value: total, label: days[d.getDay()] });
+    }
+    return result;
+  }, [data?.history]);
+
+  if (loading && !refreshing) return <DashboardSkeleton />;
 
   const recentHistory = (data?.history || []).slice(0, 5);
-  const weeklyData = data?.weeklyExpense || [];
-  const plusPercent = data?.totalPlus > 0 ? (data.totalPlus / (data.totalPlus + data.totalMinus)) * 100 : 0;
+  const firstName = user?.name ? user.name.split(' ')[0] : 'User';
+  const initial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
 
-  // ─── Skeleton Loading State ─────────────────────────────
-  if (loading && !refreshing) {
-    return <DashboardSkeleton />;
-  }
+  const totalPlus = data?.totalPlus || 0;
+  const totalMinus = data?.totalMinus || 0;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.background} />
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh}
-            tintColor={colors.primary} colors={[colors.primary]}
-            progressBackgroundColor={colors.surface} />
+            tintColor={colors.primary} colors={[colors.primary]} />
         }
       >
         {/* ─── Header ─── */}
-        <FadeSlide delay={0} style={styles.header}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ backgroundColor: colors.primary + '15', padding: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
-              <AppLogo size={24} />
-            </View>
-            <View>
-              <Text style={[styles.greeting, { color: colors.textPrimary }]}>Haloww, {user?.name ? user.name.split(' ')[0] : 'User'} 👋</Text>
-              <Text style={[styles.subGreeting, { color: colors.textSecondary }]}>
-                <Text style={{ color: colors.plus, textShadowColor: colors.plus, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 }}>Plus</Text>
-                <Text style={{ color: colors.minus, textShadowColor: colors.minus, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 }}>Minus</Text>
-                <Text>: Meowney Tracker</Text>
-              </Text>
+        <FadeSlide delay={0}>
+          <View style={styles.header}>
+            <TouchableOpacity 
+              onPress={() => router.push('/(tabs)/profile')}
+              style={[styles.profileCircle, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+            >
+              {user?.avatar ? (
+                <Image source={{ uri: user.avatar }} style={styles.avatar} />
+              ) : (
+                <Text style={[styles.initialText, { color: colors.primary }]}>{initial}</Text>
+              )}
+              <View style={[styles.onlineDot, { backgroundColor: colors.plus, borderColor: colors.background }]} />
+            </TouchableOpacity>
+            
+            <View style={styles.headerCenter}>
+              <Text style={[styles.greeting, { color: colors.textMuted }]}>Halo,</Text>
+              <Text style={[styles.userName, { color: colors.textPrimary }]}>{firstName} 👋</Text>
             </View>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); toggleTheme(); }} style={[styles.headerBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-              {isDark ? <Sun size={22} color={colors.warning} weight="fill" /> : <Moon size={22} color={colors.primary} weight="fill" />}
+        </FadeSlide>
+
+        {/* ─── Balance Card ─── */}
+        <FadeSlide delay={100}>
+          <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.balanceTop}>
+              <Text style={[styles.balanceLabel, { color: colors.textSecondary }]}>Total Saldo</Text>
+              <TouchableOpacity onPress={() => setBalanceHidden(!balanceHidden)} style={styles.eyeBtn}>
+                {balanceHidden ? 
+                  <EyeSlash size={18} color={colors.textMuted} /> : 
+                  <Eye size={18} color={colors.textMuted} />
+                }
+              </TouchableOpacity>
+            </View>
+            <View style={styles.balanceRow}>
+              <Text style={[styles.currencySign, { color: colors.textPrimary }]}>Rp</Text>
+              {balanceHidden ? (
+                <Text style={[styles.balanceValue, { color: colors.textPrimary }]}>••••••</Text>
+              ) : (
+                <NumberTicker
+                  value={data?.saldo || 0}
+                  duration={1000}
+                  formatter={(val) => val.toLocaleString('id-ID')}
+                  style={[styles.balanceValue, { color: colors.textPrimary }]}
+                />
+              )}
+            </View>
+
+            {/* Income / Expense Mini Cards */}
+            <View style={styles.miniCardRow}>
+              <View style={[styles.miniCard, { backgroundColor: colors.plusBg }]}>
+                <View style={[styles.miniIconCircle, { backgroundColor: colors.plusGlow }]}>
+                  <TrendUp size={14} color={colors.plus} weight="bold" />
+                </View>
+                <View>
+                  <Text style={[styles.miniLabel, { color: colors.textSecondary }]}>Pemasukan</Text>
+                  <Text style={[styles.miniValue, { color: colors.plus }]}>
+                    {balanceHidden ? '••••' : formatCurrency(totalPlus)}
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.miniCard, { backgroundColor: colors.minusBg }]}>
+                <View style={[styles.miniIconCircle, { backgroundColor: colors.minusGlow }]}>
+                  <TrendDown size={14} color={colors.minus} weight="bold" />
+                </View>
+                <View>
+                  <Text style={[styles.miniLabel, { color: colors.textSecondary }]}>Pengeluaran</Text>
+                  <Text style={[styles.miniValue, { color: colors.minus }]}>
+                    {balanceHidden ? '••••' : formatCurrency(totalMinus)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </FadeSlide>
+
+        {/* ─── Quick Actions ─── */}
+        <FadeSlide delay={200}>
+          <View style={styles.quickActions}>
+            <TouchableOpacity style={styles.qActionItem} activeOpacity={0.7}
+              onPress={() => { router.push('/add-transaction'); }}>
+              <View style={[styles.qActionCircle, { backgroundColor: colors.plusBg, borderColor: colors.plus + '30' }]}>
+                <Plus size={20} color={colors.plus} weight="bold" />
+              </View>
+              <Text style={[styles.qActionText, { color: colors.textSecondary }]}>Tambah</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={logout} style={[styles.headerBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-              <SignOut size={22} color={colors.textSecondary} weight="duotone" />
+            <TouchableOpacity style={styles.qActionItem} activeOpacity={0.7}
+              onPress={() => router.push('/(tabs)/history')}>
+              <View style={[styles.qActionCircle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <ClockCounterClockwise size={20} color={colors.primary} weight="regular" />
+              </View>
+              <Text style={[styles.qActionText, { color: colors.textSecondary }]}>Riwayat</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.qActionItem} activeOpacity={0.7}
+              onPress={() => router.push('/(tabs)/statistics')}>
+              <View style={[styles.qActionCircle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <ChartPieSlice size={20} color={colors.primary} weight="regular" />
+              </View>
+              <Text style={[styles.qActionText, { color: colors.textSecondary }]}>Statistik</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.qActionItem} activeOpacity={0.7}
+              onPress={() => router.push('/(tabs)/profile')}>
+              <View style={[styles.qActionCircle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <UserCircle size={20} color={colors.primary} weight="regular" />
+              </View>
+              <Text style={[styles.qActionText, { color: colors.textSecondary }]}>Profil</Text>
             </TouchableOpacity>
           </View>
         </FadeSlide>
 
-        {/* ─── Balance Card (with Number Ticker) ─── */}
-        <ScaleIn delay={100}>
-          <PressableCard style={[styles.balanceCard, { backgroundColor: colors.primary }]}>
-            <View style={styles.cardWatermark}>
-              <Image source={require('@/assets/animasi/cat-maskot.svg')} style={{ width: 180, height: 180, opacity: 0.15 }} contentFit="contain" />
+        {/* ─── Chart ─── */}
+        <FadeSlide delay={300}>
+          <View style={[styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.chartHeader}>
+              <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>Grafik Minggu Ini</Text>
+              <TouchableOpacity style={[styles.chartBadge, { backgroundColor: colors.primaryGlow }]}>
+                <Text style={[styles.chartBadgeText, { color: colors.primary }]}>7 hari</Text>
+              </TouchableOpacity>
             </View>
-            <View style={styles.balanceTop}>
-              <View style={[styles.balanceBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-                <Wallet size={18} color={colors.white} weight="duotone" />
-                <Text style={styles.balanceBadgeText}>Total Saldo</Text>
-              </View>
-              <Text style={styles.balanceTxCount}>{data?.totalTransactions || 0} Tx</Text>
-            </View>
-            <View style={styles.balanceMain}>
-              <NumberTicker
-                value={data?.saldo || 0}
-                duration={800}
-                formatter={(val) => formatCurrency(val)}
-                style={styles.balanceAmount}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              />
-            </View>
-            <View style={styles.progressContainer}>
-              <View style={[styles.progressBarBg, { backgroundColor: colors.minus + '40' }]}>
-                <View style={[styles.progressBarFill, { width: `${Math.min(plusPercent, 100)}%`, backgroundColor: colors.plus }]} />
-              </View>
-              <View style={styles.progressLabels}>
-                <View style={styles.progressLabelItem}>
-                  <View style={[styles.progressDot, { backgroundColor: colors.plus }]} />
-                  <Text style={styles.progressLabelText}>Masuk</Text>
-                </View>
-                <View style={styles.progressLabelItem}>
-                  <View style={[styles.progressDot, { backgroundColor: colors.minus }]} />
-                  <Text style={styles.progressLabelText}>Keluar</Text>
-                </View>
-              </View>
-            </View>
-          </PressableCard>
-        </ScaleIn>
-
-        {/* ─── Summary Cards (with scale feedback) ─── */}
-        <View style={styles.summaryRow}>
-          <FadeSlide delay={200} from="left" style={{ flex: 1 }}>
-            <PressableCard style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={[styles.summaryIconBg, { backgroundColor: colors.plusBg }]}>
-                <ArrowDownLeft size={22} color={colors.plus} weight="duotone" />
-              </View>
-              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Pemasukan</Text>
-              <NumberTicker
-                value={data?.totalPlus || 0}
-                duration={700}
-                formatter={(val) => formatCurrency(val)}
-                style={[styles.summaryAmount, { color: colors.plus }]}
-              />
-            </PressableCard>
-          </FadeSlide>
-          <FadeSlide delay={300} from="right" style={{ flex: 1 }}>
-            <PressableCard style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={[styles.summaryIconBg, { backgroundColor: colors.minusBg }]}>
-                <ArrowUpRight size={22} color={colors.minus} weight="duotone" />
-              </View>
-              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Pengeluaran</Text>
-              <NumberTicker
-                value={data?.totalMinus || 0}
-                duration={700}
-                formatter={(val) => formatCurrency(val)}
-                style={[styles.summaryAmount, { color: colors.minus }]}
-              />
-            </PressableCard>
-          </FadeSlide>
-        </View>
-
-        {/* ─── Weekly Chart (with scale feedback) ─── */}
-        {weeklyData.length > 0 && (
-          <FadeSlide delay={400}>
-            <PressableCard style={[styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Pengeluaran 7 Hari</Text>
-              <View style={styles.chartContainer}>
-                {weeklyData.map((day: any, i: number) => (
-                  <View key={i} style={styles.chartBarCol}>
-                    <Text style={[styles.chartBarValue, { color: colors.textMuted }]}>{day.value > 0 ? (day.value / 1000).toFixed(0) + 'k' : ''}</Text>
-                    <View style={[styles.chartBarTrack, { backgroundColor: colors.background }]}>
-                      <View style={[styles.chartBarFill, { height: `${Math.max(day.percent, 4)}%`, backgroundColor: day.isToday ? colors.primary : colors.primaryLight, opacity: day.isToday ? 1 : isDark ? 0.2 : 0.4 }]} />
-                    </View>
-                    <Text style={[styles.chartBarLabel, { color: colors.textSecondary }, day.isToday && [styles.chartBarLabelToday, { color: colors.primary }]]}>{day.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </PressableCard>
-          </FadeSlide>
-        )}
-
-        {/* ─── Category Breakdown ─── */}
-        {data?.categoryBreakdown && data.categoryBreakdown.length > 0 && (
-          <FadeSlide delay={500}>
-            <PressableCard style={[styles.breakdownCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Top Kategori Pengeluaran</Text>
-              {data.categoryBreakdown.slice(0, 4).map((cat: any, index: number) => {
-                const maxTotal = data.categoryBreakdown[0]?.total || 1;
-                const barWidth = (cat.total / maxTotal) * 100;
-                return (
-                  <View key={cat.name + index} style={styles.breakdownItem}>
-                    <View style={styles.breakdownHeader}>
-                      <View style={[styles.miniIconBg, { backgroundColor: colors.background }]}>
-                        {getCategoryIcon(cat.name, colors.textPrimary, 18)}
+            <View style={styles.chartContainer}>
+              <LineChart
+                areaChart
+                data={lineData}
+                width={CONTENT_MAX_W - 80}
+                hideDataPoints
+                spacing={(CONTENT_MAX_W - 80) / 7}
+                color={colors.primary}
+                thickness={2.5}
+                startFillColor={colors.primary}
+                endFillColor={colors.background}
+                startOpacity={0.3}
+                endOpacity={0.02}
+                initialSpacing={10}
+                noOfSections={0}
+                hideYAxisText
+                hideRules
+                curved
+                pointerConfig={{
+                  pointerStripHeight: 120,
+                  pointerStripColor: colors.primary + '30',
+                  pointerStripWidth: 1.5,
+                  pointerColor: colors.primary,
+                  radius: 5,
+                  pointerLabelComponent: (items: any) => {
+                    return (
+                      <View style={[styles.pointerLabel, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+                        <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
+                          {formatCurrency(items[0].value)}
+                        </Text>
                       </View>
-                      <Text style={[styles.breakdownName, { color: colors.textPrimary }]}>{cat.name}</Text>
-                      <Text style={[styles.breakdownAmount, { color: colors.textSecondary }]}>{formatCurrency(cat.total)}</Text>
-                    </View>
-                    <View style={[styles.breakdownBarBg, { backgroundColor: colors.background }]}>
-                      <View style={[styles.breakdownBarFill, { width: `${barWidth}%`, backgroundColor: colors.minus, opacity: 1 - (index * 0.15) }]} />
-                    </View>
-                  </View>
-                );
-              })}
-            </PressableCard>
-          </FadeSlide>
-        )}
+                    );
+                  },
+                }}
+              />
+            </View>
+          </View>
+        </FadeSlide>
+
+        {/* ─── Categories ─── */}
+        <FadeSlide delay={350}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Kategori Pengeluaran</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/statistics')}>
+              <Text style={[styles.seeAll, { color: colors.primary }]}>Lihat semua</Text>
+            </TouchableOpacity>
+          </View>
+        </FadeSlide>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catScroll}>
+          {data?.categoryBreakdown?.map((cat: any, i: number) => {
+            const catColor = getCategoryColor(cat.name, i);
+            return (
+              <PressableCard key={i} style={[styles.catCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <View style={[styles.catIconWrap, { backgroundColor: catColor }]}>
+                  {getCategoryIcon(cat.name, '#FFF', 18)}
+                </View>
+                <Text style={[styles.catCardName, { color: colors.textSecondary }]} numberOfLines={1}>{cat.name}</Text>
+                <Text style={[styles.catCardAmount, { color: colors.textPrimary }]}>{formatCurrency(cat.total)}</Text>
+              </PressableCard>
+            );
+          })}
+          {(!data?.categoryBreakdown || data.categoryBreakdown.length === 0) && (
+             <View style={[styles.catCard, { backgroundColor: colors.surface, borderColor: colors.border, justifyContent: 'center' }]}>
+               <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 13 }}>Belum ada data</Text>
+             </View>
+          )}
+        </ScrollView>
 
         {/* ─── Recent Transactions ─── */}
-        <FadeSlide delay={600}>
+        <FadeSlide delay={400}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Terbaru</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/history')} style={styles.seeAllBtn}>
-              <Text style={[styles.seeAllText, { color: colors.primary }]}>Semua</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Transaksi Terbaru</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/history')}>
+              <Text style={[styles.seeAll, { color: colors.primary }]}>Lihat semua</Text>
             </TouchableOpacity>
           </View>
         </FadeSlide>
 
-        {recentHistory.map((item: any, index: number) => (
-          <FadeSlide key={item.id} delay={700 + index * 80}>
-            <TransactionItem id={item.id} type={item.type} amount={item.amount} note={item.note} date={item.date} categoryName={item.category?.name} categoryIcon={item.category?.icon} />
-          </FadeSlide>
-        ))}
+        <View style={[styles.txCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {recentHistory.map((item: any, i: number) => {
+            const isPlus = item.type === 'plus';
+            const amountColor = isPlus ? colors.plus : colors.minus;
+            const catColor = getCategoryColor(item.category?.name, i);
+            return (
+              <View key={item.id}>
+                <TouchableOpacity style={styles.txItem} activeOpacity={0.7}>
+                  <View style={[styles.txIconContainer, { backgroundColor: catColor }]}>
+                    {getCategoryIcon(item.category?.name, '#FFF', 20)}
+                  </View>
+                  <View style={styles.txMain}>
+                    <Text style={[styles.txName, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {item.category?.name || 'Transaksi'}
+                    </Text>
+                    <Text style={[styles.txDate, { color: colors.textMuted }]}>{formatDate(item.date)}</Text>
+                  </View>
+                  <Text style={[styles.txAmount, { color: amountColor }]}>
+                    {isPlus ? '+' : '-'} {formatCurrency(item.amount)}
+                  </Text>
+                </TouchableOpacity>
+                {i < recentHistory.length - 1 && (
+                  <View style={[styles.txDivider, { backgroundColor: colors.borderLight }]} />
+                )}
+              </View>
+            );
+          })}
+          {recentHistory.length === 0 && (
+            <View style={styles.emptyTx}>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>Belum ada transaksi</Text>
+            </View>
+          )}
+        </View>
 
-        {recentHistory.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <FloatingMascot width={200} height={200} />
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Belum Ada Transaksi</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>Mulai catat keuanganmu dengan{'\n'}menekan tombol + di bawah</Text>
-          </View>
-        )}
+        <View style={{ height: 120 }} />
       </ScrollView>
-
-      {/* ─── FAB with Rotation Animation ─── */}
-      <TouchableOpacity
-        style={[styles.fab, { backgroundColor: colors.primary, shadowColor: colors.primary }]}
-        onPress={handleFabPress}
-        activeOpacity={0.85}
-      >
-        <Animated.View style={{ transform: [{ rotate: fabRotateDeg }] }}>
-          <Plus size={32} color={colors.white} weight="bold" />
-        </Animated.View>
-      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 100 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, marginTop: 40 },
-  greeting: { fontSize: 18, fontWeight: '700' },
-  subGreeting: { fontSize: 12, marginTop: 2, fontWeight: '600', letterSpacing: 0.5 },
-  headerBtn: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  balanceCard: { borderRadius: 28, padding: 24, height: 210, overflow: 'hidden', elevation: 8, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
-  cardWatermark: { position: 'absolute', right: -20, bottom: -20 },
-  balanceTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  balanceBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
-  balanceBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  balanceTxCount: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '600' },
-  balanceMain: { marginTop: 20 },
-  balanceAmount: { color: '#FFFFFF', fontSize: 36, fontWeight: '800' },
-  progressContainer: { marginTop: 'auto' },
-  progressBarBg: { height: 8, borderRadius: 4, width: '100%', marginBottom: 12, overflow: 'hidden' },
-  progressBarFill: { height: '100%', borderRadius: 4 },
-  progressLabels: { flexDirection: 'row', gap: 16 },
-  progressLabelItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  progressDot: { width: 8, height: 8, borderRadius: 4 },
-  progressLabelText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600', opacity: 0.9 },
-  summaryRow: { flexDirection: 'row', gap: 15, marginTop: 20 },
-  summaryCard: { padding: 16, borderRadius: 20, borderWidth: 1 },
-  summaryIconBg: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  summaryLabel: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
-  summaryAmount: { fontSize: 15, fontWeight: '700' },
-  chartCard: { marginTop: 20, padding: 20, borderRadius: 24, borderWidth: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 16 },
-  chartContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 120, paddingTop: 10 },
-  chartBarCol: { alignItems: 'center', flex: 1 },
-  chartBarValue: { fontSize: 9, marginBottom: 6, fontWeight: '600' },
-  chartBarTrack: { width: 14, height: 80, borderRadius: 7, overflow: 'hidden', justifyContent: 'flex-end' },
-  chartBarFill: { width: '100%', borderRadius: 7 },
-  chartBarLabel: { fontSize: 10, marginTop: 8, fontWeight: '600' },
-  chartBarLabelToday: { fontWeight: '800' },
-  breakdownCard: { marginTop: 20, padding: 20, borderRadius: 24, borderWidth: 1 },
-  breakdownItem: { marginBottom: 16 },
-  breakdownHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  miniIconBg: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-  breakdownName: { flex: 1, fontSize: 14, fontWeight: '600' },
-  breakdownAmount: { fontSize: 13, fontWeight: '700' },
-  breakdownBarBg: { height: 6, borderRadius: 3, overflow: 'hidden', marginLeft: 42 },
-  breakdownBarFill: { height: '100%', borderRadius: 3 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 16 },
-  seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  seeAllText: { fontSize: 14, fontWeight: '600' },
-  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, opacity: 0.8 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', marginTop: 10 },
-  emptySubtitle: { fontSize: 13, textAlign: 'center', marginTop: 8, lineHeight: 20 },
-  fab: { position: 'absolute', bottom: 30, right: 30, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', elevation: 8, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6 },
+  container: { flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' },
+  scrollContent: { paddingTop: 56, paddingHorizontal: 20 },
+  
+  // Header
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
+  profileCircle: { 
+    width: 46, height: 46, borderRadius: 16, 
+    alignItems: 'center', justifyContent: 'center', 
+    position: 'relative', borderWidth: 1 
+  },
+  avatar: { width: 46, height: 46, borderRadius: 16 },
+  initialText: { fontSize: 18, fontWeight: '700' },
+  onlineDot: { 
+    position: 'absolute', bottom: -1, right: -1, 
+    width: 12, height: 12, borderRadius: 6, borderWidth: 2 
+  },
+  headerCenter: { flex: 1, marginLeft: 14 },
+  greeting: { fontSize: 12, fontWeight: '500' },
+  userName: { fontSize: 18, fontWeight: '700', marginTop: 1 },
+  headerActions: { flexDirection: 'row', gap: 10 },
+  iconBtn: { 
+    width: 42, height: 42, borderRadius: 14, borderWidth: 1, 
+    alignItems: 'center', justifyContent: 'center', position: 'relative' 
+  },
+  notifDot: { /* removed — no notif feature */ },
+
+  // Balance Card
+  balanceCard: { 
+    borderRadius: 24, padding: 22, borderWidth: 1, marginBottom: 22,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 12 
+  },
+  balanceTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  balanceLabel: { fontSize: 13, fontWeight: '600' },
+  eyeBtn: { padding: 4 },
+  balanceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginBottom: 18 },
+  currencySign: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
+  balanceValue: { fontSize: 36, fontWeight: '800', letterSpacing: -1 },
+  miniCardRow: { flexDirection: 'row', gap: 12 },
+  miniCard: { 
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingHorizontal: 12, paddingVertical: 12, borderRadius: 14 
+  },
+  miniIconCircle: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  miniLabel: { fontSize: 11, fontWeight: '500' },
+  miniValue: { fontSize: 13, fontWeight: '700', marginTop: 1 },
+
+  // Quick Actions
+  quickActions: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24 },
+  qActionItem: { alignItems: 'center', gap: 8 },
+  qActionCircle: { 
+    width: 52, height: 52, borderRadius: 18, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center' 
+  },
+  qActionText: { fontSize: 11, fontWeight: '600' },
+
+  // Chart
+  chartCard: { borderRadius: 22, padding: 18, borderWidth: 1, marginBottom: 24 },
+  chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  chartTitle: { fontSize: 16, fontWeight: '700' },
+  chartBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  chartBadgeText: { fontSize: 11, fontWeight: '700' },
+  chartContainer: { marginLeft: -8, height: 140 },
+  pointerLabel: { padding: 8, borderRadius: 10, borderWidth: 1, minWidth: 90, alignItems: 'center', marginBottom: 10 },
+
+  // Sections
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  sectionTitle: { fontSize: 17, fontWeight: '700' },
+  seeAll: { fontSize: 13, fontWeight: '600' },
+
+  // Category Cards
+  catScroll: { gap: 10, paddingRight: 20, marginBottom: 24 },
+  catCard: { width: 130, padding: 14, borderRadius: 18, height: 110, justifyContent: 'space-between', borderWidth: 1 },
+  catIconWrap: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  catCardName: { fontSize: 12, fontWeight: '500', marginTop: 6 },
+  catCardAmount: { fontSize: 15, fontWeight: '700' },
+
+  // Transactions
+  txCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  txItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  txIconContainer: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  txMain: { flex: 1 },
+  txName: { fontSize: 14, fontWeight: '600' },
+  txDate: { fontSize: 12, marginTop: 2 },
+  txAmount: { fontSize: 14, fontWeight: '700' },
+  txDivider: { height: 1, marginHorizontal: 16 },
+  emptyTx: { padding: 30, alignItems: 'center' },
+  emptyText: { fontSize: 14, fontWeight: '500' },
 });

@@ -8,9 +8,9 @@
 import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { API_BASE_URL } from '@/constants/config';
 
-// IP lokal komputer kamu — HP & laptop harus di WiFi yang sama
-const BASE_URL = 'http://192.168.100.3:3000';
+const BASE_URL = API_BASE_URL;
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -101,8 +101,8 @@ export const categoryAPI = {
 
 // ─── Statistics ──────────────────────────────────────────────────
 export const statisticsAPI = {
-  get: (months: number = 6) =>
-    api.get('/api/statistics', { params: { months } }),
+  get: (months: number = 6, period: string = 'month') =>
+    api.get('/api/statistics', { params: { months, period } }),
 };
 
 export default api;

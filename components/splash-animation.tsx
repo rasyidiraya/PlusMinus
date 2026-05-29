@@ -209,7 +209,7 @@ export default function SplashAnimation({ onAnimationFinish }: SplashAnimationPr
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0B0B16',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     width: width * 2,
     height: width * 2,
     borderRadius: width,
-    backgroundColor: '#4F46E5',
+    backgroundColor: '#E8625B',
     opacity: 0.05,
   },
   glow: {
@@ -226,8 +226,8 @@ const styles = StyleSheet.create({
     width: 150,
     height: 150,
     borderRadius: 75,
-    backgroundColor: '#6366F1',
-    shadowColor: '#818CF8',
+    backgroundColor: '#E8625B',
+    shadowColor: '#E8625B',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 1,
     shadowRadius: 30,
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1E1E30',
   },
   logoContainer: {
     position: 'absolute',
